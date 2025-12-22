@@ -19,11 +19,23 @@ interface MlAnalysisResult {
     iron_def: number
     vitc_def: number
     protein_def: number
+    calcium_def: number
+    vitd_def: number
+    vitb12_def: number
+    fiber_def: number
+    omega3_def: number
+    magnesium_def: number
   }
   risk_assessment: {
     iron_def: string
     vitc_def: string
     protein_def: string
+    calcium_def: string
+    vitd_def: string
+    vitb12_def: string
+    fiber_def: string
+    omega3_def: string
+    magnesium_def: string
   }
   suggestions: string[]
   confidence_scores: {

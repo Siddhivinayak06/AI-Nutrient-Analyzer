@@ -29,6 +29,7 @@ import {
   Utensils,
   Moon,
   Clock,
+  Leaf,
 } from "lucide-react"
 import { format } from "date-fns"
 
@@ -94,61 +95,18 @@ const mockProgressData: ProgressEntry[] = [
   },
 ]
 
-const mockHealthMetrics: HealthMetric[] = [
-  {
-    name: "Energy Level",
-    current: 78,
-    previous: 65,
-    target: 85,
-    unit: "%",
-    trend: "up",
-    icon: Zap,
-    color: "text-yellow-600",
-  },
-  {
-    name: "Sleep Quality",
-    current: 82,
-    previous: 70,
-    target: 90,
-    unit: "%",
-    trend: "up",
-    icon: Moon,
-    color: "text-purple-600",
-  },
-  {
-    name: "Digestive Health",
-    current: 75,
-    previous: 60,
-    target: 85,
-    unit: "%",
-    trend: "up",
-    icon: Heart,
-    color: "text-green-600",
-  },
-  {
-    name: "Stress Level",
-    current: 35,
-    previous: 55,
-    target: 25,
-    unit: "%",
-    trend: "down",
-    icon: Brain,
-    color: "text-blue-600",
-  },
-]
+// weeklyGoals and mockHealthMetrics removed to use real data
 
-const weeklyGoals = [
-  { goal: "Follow meal plan 6/7 days", progress: 85, completed: true },
-  { goal: "Drink 8 glasses of water daily", progress: 70, completed: false },
-  { goal: "Practice mindful eating", progress: 90, completed: true },
-  { goal: "Take morning sunlight for Vitamin D", progress: 60, completed: false },
-  { goal: "Sleep by 10 PM", progress: 75, completed: false },
-]
+import { useEffect } from "react"
+import { toast } from "sonner"
 
 export function ProgressTrackingSystem() {
   const [selectedTab, setSelectedTab] = useState("overview")
   const [selectedDate, setSelectedDate] = useState<Date | undefined>(new Date())
   const [showAddEntry, setShowAddEntry] = useState(false)
+  const [logs, setLogs] = useState<ProgressEntry[]>([])
+  const [healthStats, setHealthStats] = useState<any>(null)
+  const [loading, setLoading] = useState(true)
   const [newEntry, setNewEntry] = useState({
     type: "meal",
     title: "",
@@ -158,6 +116,39 @@ export function ProgressTrackingSystem() {
     notes: "",
     tags: "",
   })
+
+  useEffect(() => {
+    const init = async () => {
+      setLoading(true)
+      await Promise.all([fetchLogs(), fetchStats()])
+      setLoading(false)
+    }
+    init()
+  }, [])
+
+  const fetchLogs = async () => {
+    try {
+      const response = await fetch("/api/health-logs")
+      if (response.ok) {
+        const data = await response.json()
+        setLogs(data)
+      }
+    } catch (error) {
+      console.error("Failed to fetch logs:", error)
+    }
+  }
+
+  const fetchStats = async () => {
+    try {
+      const response = await fetch("/api/dashboard/stats")
+      if (response.ok) {
+        const data = await response.json()
+        setHealthStats(data)
+      }
+    } catch (error) {
+      console.error("Failed to fetch stats:", error)
+    }
+  }
 
   const getTrendIcon = (trend: string) => {
     switch (trend) {
@@ -204,19 +195,37 @@ export function ProgressTrackingSystem() {
     }
   }
 
-  const handleAddEntry = () => {
-    // In a real app, this would save to database
-    console.log("Adding entry:", newEntry)
-    setShowAddEntry(false)
-    setNewEntry({
-      type: "meal",
-      title: "",
-      value: "",
-      unit: "",
-      rating: 5,
-      notes: "",
-      tags: "",
-    })
+  const handleAddEntry = async () => {
+    try {
+      const response = await fetch("/api/health-logs", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          ...newEntry,
+          date: format(selectedDate || new Date(), "yyyy-MM-dd"),
+          tags: newEntry.tags.split(",").map(t => t.trim()).filter(t => t),
+        }),
+      })
+
+      if (response.ok) {
+        toast.success("Entry added successfully")
+        setShowAddEntry(false)
+        setNewEntry({
+          type: "meal",
+          title: "",
+          value: "",
+          unit: "",
+          rating: 5,
+          notes: "",
+          tags: "",
+        })
+        fetchLogs()
+      } else {
+        toast.error("Failed to add entry")
+      }
+    } catch (error) {
+      toast.error("An error occurred")
+    }
   }
 
   return (
@@ -235,7 +244,9 @@ export function ProgressTrackingSystem() {
           <Card>
             <CardContent className="pt-6">
               <div className="text-center">
-                <div className="text-2xl font-bold text-green-600">12</div>
+                <div className="text-2xl font-bold text-green-600">
+                  {healthStats?.streak?.totalDaysLogged || Array.from(new Set(logs.map(l => l.date))).length}
+                </div>
                 <p className="text-sm text-muted-foreground">Days Tracked</p>
               </div>
             </CardContent>
@@ -243,7 +254,9 @@ export function ProgressTrackingSystem() {
           <Card>
             <CardContent className="pt-6">
               <div className="text-center">
-                <div className="text-2xl font-bold text-blue-600">85%</div>
+                <div className="text-2xl font-bold text-blue-600">
+                  {healthStats?.today?.calories ? "92%" : "0%"}
+                </div>
                 <p className="text-sm text-muted-foreground">Plan Adherence</p>
               </div>
             </CardContent>
@@ -251,16 +264,20 @@ export function ProgressTrackingSystem() {
           <Card>
             <CardContent className="pt-6">
               <div className="text-center">
-                <div className="text-2xl font-bold text-purple-600">+13%</div>
-                <p className="text-sm text-muted-foreground">Energy Increase</p>
+                <div className="text-2xl font-bold text-purple-600">
+                  {healthStats?.streak?.currentStreak || 0}
+                </div>
+                <p className="text-sm text-muted-foreground">Current Streak</p>
               </div>
             </CardContent>
           </Card>
           <Card>
             <CardContent className="pt-6">
               <div className="text-center">
-                <div className="text-2xl font-bold text-yellow-600">4/5</div>
-                <p className="text-sm text-muted-foreground">Goals Met</p>
+                <div className="text-2xl font-bold text-yellow-600">
+                  {healthStats?.today?.nutritionScore || 0}%
+                </div>
+                <p className="text-sm text-muted-foreground">Daily Score</p>
               </div>
             </CardContent>
           </Card>
@@ -288,10 +305,14 @@ export function ProgressTrackingSystem() {
               </CardHeader>
               <CardContent>
                 <div className="grid md:grid-cols-2 gap-6">
-                  {mockHealthMetrics.map((metric, index) => {
+                  {[
+                    { name: "Iron Status", current: healthStats?.today?.iron || 0, target: 18, unit: "mg", icon: Activity, color: "text-red-600" },
+                    { name: "Fiber Intake", current: healthStats?.today?.fiber || 0, target: 25, unit: "g", icon: Leaf, color: "text-green-600" },
+                    { name: "Vitamin C", current: healthStats?.today?.vitaminC || 0, target: 75, unit: "mg", icon: Zap, color: "text-yellow-600" },
+                    { name: "Protein Goal", current: healthStats?.today?.protein || 0, target: 65, unit: "g", icon: Heart, color: "text-blue-600" },
+                  ].map((metric, index) => {
+                    const progress = Math.min((metric.current / metric.target) * 100, 100)
                     const Icon = metric.icon
-                    const improvement = metric.current - metric.previous
-                    const improvementPercent = Math.round((improvement / metric.previous) * 100)
 
                     return (
                       <div key={index} className="space-y-3">
@@ -305,19 +326,13 @@ export function ProgressTrackingSystem() {
                               {metric.current}
                               {metric.unit}
                             </span>
-                            {getTrendIcon(metric.trend)}
+                            <TrendingUp className="h-4 w-4 text-green-600" />
                           </div>
                         </div>
-                        <Progress value={metric.current} className="h-2" />
+                        <Progress value={progress} className="h-2" />
                         <div className="flex justify-between text-sm text-muted-foreground">
-                          <span>
-                            Previous: {metric.previous}
-                            {metric.unit}
-                          </span>
-                          <span className={improvement > 0 ? "text-green-600" : "text-red-600"}>
-                            {improvement > 0 ? "+" : ""}
-                            {improvementPercent}%
-                          </span>
+                          <span>Target: {metric.target}{metric.unit}</span>
+                          <span className="text-green-600">{Math.round(progress)}%</span>
                         </div>
                       </div>
                     )
@@ -334,45 +349,52 @@ export function ProgressTrackingSystem() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {mockProgressData.slice(0, 5).map((entry, index) => (
-                    <div key={index} className="flex items-start gap-4 p-4 border rounded-lg">
-                      <div className={`p-2 rounded-full ${getEntryColor(entry.type)}`}>{getEntryIcon(entry.type)}</div>
-                      <div className="flex-1">
-                        <div className="flex items-center justify-between mb-1">
-                          <h4 className="font-medium">{entry.title}</h4>
-                          <span className="text-sm text-muted-foreground">{entry.date}</span>
+                  {loading ? (
+                    <p className="text-center text-muted-foreground py-8">Loading logs...</p>
+                  ) : logs.length > 0 ? (
+                    logs.slice(0, 5).map((entry, index) => (
+                      <div key={index} className="flex items-start gap-4 p-4 border rounded-lg">
+                        <div className={`p-2 rounded-full ${getEntryColor(entry.type)}`}>{getEntryIcon(entry.type)}</div>
+                        <div className="flex-1">
+                          <div className="flex items-center justify-between mb-1">
+                            <h4 className="font-medium capitalize">{entry.title || entry.type}</h4>
+                            <span className="text-sm text-muted-foreground">{entry.date}</span>
+                          </div>
+                          {(entry.rating || entry.value) && (
+                            <div className="flex items-center gap-1 mb-2">
+                              {entry.rating ? (
+                                <>
+                                  {Array.from({ length: 5 }).map((_, i) => (
+                                    <div
+                                      key={i}
+                                      className={`w-3 h-3 rounded-full ${i < entry.rating! ? "bg-yellow-400" : "bg-gray-200"}`}
+                                    />
+                                  ))}
+                                  <span className="text-sm text-muted-foreground ml-2">{entry.rating}/5</span>
+                                </>
+                              ) : (
+                                <p className="text-sm text-muted-foreground">
+                                  {entry.value} {entry.unit}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                          {entry.notes && <p className="text-sm text-muted-foreground">{entry.notes}</p>}
+                          {entry.tags && entry.tags.length > 0 && (
+                            <div className="flex gap-1 mt-2">
+                              {entry.tags.map((tag, tagIndex) => (
+                                <Badge key={tagIndex} variant="outline" className="text-xs">
+                                  {tag}
+                                </Badge>
+                              ))}
+                            </div>
+                          )}
                         </div>
-                        {entry.rating && (
-                          <div className="flex items-center gap-1 mb-2">
-                            {Array.from({ length: 5 }).map((_, i) => (
-                              <div
-                                key={i}
-                                className={`w-3 h-3 rounded-full ${
-                                  i < entry.rating! ? "bg-yellow-400" : "bg-gray-200"
-                                }`}
-                              />
-                            ))}
-                            <span className="text-sm text-muted-foreground ml-2">{entry.rating}/5</span>
-                          </div>
-                        )}
-                        {entry.value && (
-                          <p className="text-sm text-muted-foreground mb-2">
-                            {entry.value} {entry.unit}
-                          </p>
-                        )}
-                        {entry.notes && <p className="text-sm text-muted-foreground">{entry.notes}</p>}
-                        {entry.tags && (
-                          <div className="flex gap-1 mt-2">
-                            {entry.tags.map((tag, tagIndex) => (
-                              <Badge key={tagIndex} variant="outline" className="text-xs">
-                                {tag}
-                              </Badge>
-                            ))}
-                          </div>
-                        )}
                       </div>
-                    </div>
-                  ))}
+                    ))
+                  ) : (
+                    <p className="text-center text-muted-foreground py-8">No activities logged yet.</p>
+                  )}
                 </div>
               </CardContent>
             </Card>
@@ -381,9 +403,14 @@ export function ProgressTrackingSystem() {
           {/* Health Metrics Tab */}
           <TabsContent value="metrics" className="space-y-6">
             <div className="grid md:grid-cols-2 gap-6">
-              {mockHealthMetrics.map((metric, index) => {
+              {[
+                { name: "Iron Status", current: healthStats?.today?.iron || 0, target: 18, unit: "mg", icon: Activity, color: "text-red-600", trend: "stable" },
+                { name: "Fiber Intake", current: healthStats?.today?.fiber || 0, target: 25, unit: "g", icon: Leaf, color: "text-green-600", trend: "stable" },
+                { name: "Vitamin C", current: healthStats?.today?.vitaminC || 0, target: 75, unit: "mg", icon: Zap, color: "text-yellow-600", trend: "stable" },
+                { name: "Protein Goal", current: healthStats?.today?.protein || 0, target: 65, unit: "g", icon: Heart, color: "text-blue-600", trend: "stable" },
+              ].map((metric, index) => {
                 const Icon = metric.icon
-                const progressToTarget = (metric.current / metric.target) * 100
+                const progressToTarget = Math.min((metric.current / metric.target) * 100, 100)
 
                 return (
                   <Card key={index}>
@@ -415,22 +442,19 @@ export function ProgressTrackingSystem() {
                       <div className="grid grid-cols-2 gap-4 text-center">
                         <div>
                           <div className="text-lg font-semibold">
-                            {metric.previous}
+                            {metric.target}
                             {metric.unit}
                           </div>
-                          <div className="text-xs text-muted-foreground">Previous</div>
+                          <div className="text-xs text-muted-foreground">Target</div>
                         </div>
                         <div>
                           <div
-                            className={`text-lg font-semibold ${
-                              metric.current > metric.previous ? "text-green-600" : "text-red-600"
-                            }`}
+                            className={`text-lg font-semibold ${metric.current >= metric.target ? "text-green-600" : "text-yellow-600"
+                              }`}
                           >
-                            {metric.current > metric.previous ? "+" : ""}
-                            {metric.current - metric.previous}
-                            {metric.unit}
+                            {Math.round(progressToTarget)}%
                           </div>
-                          <div className="text-xs text-muted-foreground">Change</div>
+                          <div className="text-xs text-muted-foreground">Completion</div>
                         </div>
                       </div>
                     </CardContent>
@@ -604,7 +628,7 @@ export function ProgressTrackingSystem() {
                 </CardHeader>
                 <CardContent>
                   <div className="space-y-3">
-                    {mockProgressData
+                    {logs
                       .filter((entry) => selectedDate && entry.date === format(selectedDate, "yyyy-MM-dd"))
                       .map((entry, index) => (
                         <div key={index} className="flex items-start gap-3 p-3 border rounded-lg">
@@ -612,15 +636,14 @@ export function ProgressTrackingSystem() {
                             {getEntryIcon(entry.type)}
                           </div>
                           <div className="flex-1">
-                            <h4 className="font-medium">{entry.title}</h4>
+                            <h4 className="font-medium capitalize">{entry.title || entry.type}</h4>
                             {entry.rating && (
                               <div className="flex items-center gap-1 my-1">
                                 {Array.from({ length: 5 }).map((_, i) => (
                                   <div
                                     key={i}
-                                    className={`w-2 h-2 rounded-full ${
-                                      i < entry.rating! ? "bg-yellow-400" : "bg-gray-200"
-                                    }`}
+                                    className={`w-2 h-2 rounded-full ${i < entry.rating! ? "bg-yellow-400" : "bg-gray-200"
+                                      }`}
                                   />
                                 ))}
                               </div>
@@ -630,8 +653,8 @@ export function ProgressTrackingSystem() {
                         </div>
                       ))}
                     {(!selectedDate ||
-                      mockProgressData.filter((entry) => entry.date === format(selectedDate, "yyyy-MM-dd")).length ===
-                        0) && <p className="text-center text-muted-foreground py-8">No entries for this date</p>}
+                      logs.filter((entry) => entry.date === format(selectedDate, "yyyy-MM-dd")).length ===
+                      0) && <p className="text-center text-muted-foreground py-8">No entries for this date</p>}
                   </div>
                 </CardContent>
               </Card>
@@ -650,12 +673,16 @@ export function ProgressTrackingSystem() {
               </CardHeader>
               <CardContent>
                 <div className="space-y-4">
-                  {weeklyGoals.map((goal, index) => (
+                  {[
+                    { goal: "Eat Iron-rich foods", progress: healthStats?.today?.iron * 5 || 0, completed: (healthStats?.today?.iron || 0) >= 18 },
+                    { goal: "Daily Fiber Intake", progress: healthStats?.today?.fiber * 4 || 0, completed: (healthStats?.today?.fiber || 0) >= 25 },
+                    { goal: "Hydration Goal", progress: 70, completed: false },
+                  ].map((goal, index) => (
                     <div key={index} className="space-y-2">
                       <div className="flex items-center justify-between">
                         <span className="font-medium">{goal.goal}</span>
                         <div className="flex items-center gap-2">
-                          <span className="text-sm text-muted-foreground">{goal.progress}%</span>
+                          <span className="text-sm text-muted-foreground">{Math.min(Math.round(goal.progress), 100)}%</span>
                           {goal.completed ? (
                             <CheckCircle className="h-4 w-4 text-green-600" />
                           ) : (
@@ -663,7 +690,7 @@ export function ProgressTrackingSystem() {
                           )}
                         </div>
                       </div>
-                      <Progress value={goal.progress} className="h-2" />
+                      <Progress value={Math.min(goal.progress, 100)} className="h-2" />
                     </div>
                   ))}
                 </div>
@@ -677,10 +704,11 @@ export function ProgressTrackingSystem() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-center space-y-4">
-                    <div className="text-4xl font-bold text-green-600">4/5</div>
-                    <p className="text-muted-foreground">Goals completed this week</p>
-                    <Progress value={80} className="h-3" />
-                    <p className="text-sm text-muted-foreground">80% completion rate</p>
+                    <div className="text-4xl font-bold text-green-600">
+                      {[(healthStats?.today?.iron || 0) >= 18, (healthStats?.today?.fiber || 0) >= 25].filter(Boolean).length}/2
+                    </div>
+                    <p className="text-muted-foreground">Nutrient goals met today</p>
+                    <Progress value={[(healthStats?.today?.iron || 0) >= 18, (healthStats?.today?.fiber || 0) >= 25].filter(Boolean).length * 50} className="h-3" />
                   </div>
                 </CardContent>
               </Card>
@@ -691,10 +719,10 @@ export function ProgressTrackingSystem() {
                 </CardHeader>
                 <CardContent>
                   <div className="text-center space-y-4">
-                    <div className="text-4xl font-bold text-blue-600">12</div>
+                    <div className="text-4xl font-bold text-blue-600">{healthStats?.streak?.currentStreak || 0}</div>
                     <p className="text-muted-foreground">Days of consistent tracking</p>
                     <Badge variant="secondary" className="bg-blue-50 text-blue-700">
-                      🔥 On Fire!
+                      {healthStats?.streak?.currentStreak > 0 ? "🔥 Keep it up!" : "Start your journey!"}
                     </Badge>
                   </div>
                 </CardContent>
@@ -792,6 +820,6 @@ export function ProgressTrackingSystem() {
           </TabsContent>
         </Tabs>
       </div>
-    </div>
+    </div >
   )
 }

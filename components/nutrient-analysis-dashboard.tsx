@@ -22,6 +22,7 @@ import {
   Droplets,
   Leaf,
   RefreshCw,
+  Apple,
 } from "lucide-react"
 import { DietPlanGenerator } from "./diet-plan-generator"
 import { useMlAnalysis } from "@/hooks/use-ml-analysis"
@@ -48,13 +49,11 @@ interface HealthMetric {
   description: string
 }
 
-const mockNutrientData: NutrientData[] = [
+const nutrientTemplates = [
   {
     name: "Vitamin D",
-    current: 18,
-    recommended: 25,
-    unit: "ng/mL",
-    status: "deficient",
+    recommended: 600, // IU
+    unit: "IU",
     icon: Shield,
     description: "Essential for bone health and immune function",
     sources: ["Sunlight exposure", "Fatty fish", "Fortified foods"],
@@ -62,10 +61,8 @@ const mockNutrientData: NutrientData[] = [
   },
   {
     name: "Iron",
-    current: 45,
-    recommended: 55,
-    unit: "μg/dL",
-    status: "deficient",
+    recommended: 18,
+    unit: "mg",
     icon: Droplets,
     description: "Crucial for oxygen transport and energy production",
     sources: ["Spinach", "Lentils", "Red meat", "Pumpkin seeds"],
@@ -73,10 +70,8 @@ const mockNutrientData: NutrientData[] = [
   },
   {
     name: "Vitamin B12",
-    current: 350,
-    recommended: 300,
-    unit: "pg/mL",
-    status: "adequate",
+    recommended: 2.4,
+    unit: "mcg",
     icon: Brain,
     description: "Important for nerve function and red blood cell formation",
     sources: ["Fish", "Meat", "Dairy", "Nutritional yeast"],
@@ -84,10 +79,8 @@ const mockNutrientData: NutrientData[] = [
   },
   {
     name: "Calcium",
-    current: 950,
     recommended: 1000,
     unit: "mg",
-    status: "adequate",
     icon: Bone,
     description: "Essential for bone and teeth health",
     sources: ["Dairy products", "Leafy greens", "Sesame seeds"],
@@ -95,10 +88,8 @@ const mockNutrientData: NutrientData[] = [
   },
   {
     name: "Omega-3",
-    current: 1.8,
-    recommended: 2.5,
+    recommended: 1.1,
     unit: "g",
-    status: "deficient",
     icon: Heart,
     description: "Important for heart and brain health",
     sources: ["Fish oil", "Walnuts", "Flax seeds", "Chia seeds"],
@@ -106,50 +97,40 @@ const mockNutrientData: NutrientData[] = [
   },
   {
     name: "Magnesium",
-    current: 420,
     recommended: 400,
     unit: "mg",
-    status: "adequate",
     icon: Zap,
     description: "Supports muscle and nerve function, energy production",
     sources: ["Dark chocolate", "Nuts", "Seeds", "Leafy greens"],
     ayurvedicNote: "Calms Vata and supports restful sleep",
   },
-]
-
-const mockHealthMetrics: HealthMetric[] = [
   {
-    name: "Energy Level",
-    value: 72,
-    unit: "%",
-    status: "good",
-    trend: "up",
-    description: "Based on nutrient profile and lifestyle factors",
+    name: "Vitamin C",
+    recommended: 75,
+    unit: "mg",
+    icon: Apple,
+    description: "Crucial for iron absorption and tissue repair",
+    sources: ["Amla", "Citrus fruits", "Bell peppers"],
+    ayurvedicNote: "Supports healthy skin and immunity",
   },
   {
-    name: "Digestive Health",
-    value: 65,
-    unit: "%",
-    status: "warning",
-    trend: "stable",
-    description: "Influenced by fiber intake and gut health nutrients",
+    name: "Fiber",
+    recommended: 25,
+    unit: "g",
+    icon: Leaf,
+    description: "Essential for digestive health and blood sugar control",
+    sources: ["Whole grains", "Legumes", "Vegetables"],
+    ayurvedicNote: "Regulates Apana Vata and supports colon health",
   },
   {
-    name: "Immune Strength",
-    value: 58,
-    unit: "%",
-    status: "warning",
-    trend: "down",
-    description: "Based on vitamin D, zinc, and antioxidant levels",
-  },
-  {
-    name: "Bone Health",
-    value: 85,
-    unit: "%",
-    status: "good",
-    trend: "stable",
-    description: "Calcium, vitamin D, and magnesium status",
-  },
+    name: "Protein",
+    recommended: 65,
+    unit: "g",
+    icon: Activity,
+    description: "Essential for muscle repair and enzyme production",
+    sources: ["Dals", "Nuts", "Seeds", "Dairy"],
+    ayurvedicNote: "Provides structural stability and grounds Vata",
+  }
 ]
 
 export function NutrientAnalysisDashboard() {
@@ -157,25 +138,33 @@ export function NutrientAnalysisDashboard() {
   const [showDietPlan, setShowDietPlan] = useState(false)
   const [mlPredictions, setMlPredictions] = useState<any>(null)
   const [isAnalyzing, setIsAnalyzing] = useState(false)
+  const [healthStats, setHealthStats] = useState<any>(null)
   const { analyze } = useMlAnalysis()
   const { profile } = useProfile()
 
-  useEffect(() => {
-    runMlAnalysis()
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [])
-
   const runMlAnalysis = async () => {
     setIsAnalyzing(true)
+    setMlPredictions(null) // Clear old results to show fresh analysis
     try {
+      const statsRes = await fetch("/api/dashboard/stats")
+      const stats = statsRes.ok ? await statsRes.json() : null
+      setHealthStats(stats)
+      const today = stats?.today || {}
+
       const analysisParams = {
-        calories: 1850, // can later be calculated from logged meals
-        protein: 65,
-        carbs: 230,
-        fat: 62,
-        iron: 12,
-        vitaminC: 45,
-        age: Number(profile?.age) || 32,
+        calories: today.calories || 0,
+        protein: today.protein || 0,
+        carbs: today.carbs || 0,
+        fat: today.fat || 0,
+        iron: today.iron || 0,
+        vitaminC: today.vitaminC || 0,
+        calcium: today.calcium || 0,
+        vitaminD: today.vitaminD || 0,
+        vitaminB12: today.vitaminB12 || 0,
+        fiber: today.fiber || 0,
+        omega3: today.omega3 || 0,
+        magnesium: today.magnesium || 0,
+        age: Number(profile?.age) || 30,
         gender: profile?.gender === "male" ? 1 : 0,
         dosha: profile?.dosha || "VATA",
       }
@@ -189,31 +178,164 @@ export function NutrientAnalysisDashboard() {
     }
   }
 
-  const getUpdatedNutrientData = () => {
-    if (!mlPredictions) return mockNutrientData
+  useEffect(() => {
+    const initializeData = async () => {
+      setIsAnalyzing(true)
+      try {
+        // Fetch stats first
+        const statsRes = await fetch("/api/dashboard/stats", { cache: "no-store" }) // Added cache: "no-store"
+        if (statsRes.ok) {
+          const stats = await statsRes.json()
+          setHealthStats(stats)
+        }
 
-    return mockNutrientData.map((nutrient) => {
-      let mlStatus = nutrient.status
-      let mlNote = nutrient.ayurvedicNote
+        // Try to fetch latest prediction
 
-      if (nutrient.name === "Iron" && mlPredictions.probabilities?.iron_def > 0.5) {
-        mlStatus = "deficient"
-        mlNote += ` • ML Analysis: ${Math.round(mlPredictions.probabilities.iron_def * 100)}% probability of deficiency`
+        const res = await fetch("/api/ml-predict/latest", { cache: "no-store" }) // Added cache: "no-store"
+        if (res.ok) {
+          const data = await res.json()
+          if (data) {
+            setMlPredictions(data)
+            setIsAnalyzing(false)
+
+            return
+          }
+        }
+
+
+        // If no latest prediction, run analysis
+        await runMlAnalysis()
+      } catch (error) {
+        console.error("Initialization error:", error)
+        await runMlAnalysis()
+      } finally {
+        setIsAnalyzing(false)
       }
-      if (nutrient.name === "Vitamin C" && mlPredictions.probabilities?.vitc_def > 0.5) {
-        mlStatus = "deficient"
-        mlNote += ` • ML Analysis: ${Math.round(mlPredictions.probabilities.vitc_def * 100)}% probability of deficiency`
+    }
+    initializeData()
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [])
+
+  const getUpdatedNutrientData = () => {
+    // If we have no stats yet, just use default/mock structure but with 0 values or keep mock for structure
+    // const baseData = mockNutrientData.map(n => ({ ...n, current: 0 })) // This line is not needed if we use healthStats
+
+    // Helper to get current value from stats
+    const getCurrent = (name: string) => {
+      if (!healthStats?.today) return 0
+      const t = healthStats.today
+      switch (name) {
+        case "Vitamin D": return t.vitaminD || 0
+        case "Iron": return t.iron || 0
+        case "Vitamin B12": return t.vitaminB12 || 0
+        case "Calcium": return t.calcium || 0
+        case "Omega-3": return t.omega3 || 0
+        case "Magnesium": return t.magnesium || 0
+        case "Vitamin C": return t.vitaminC || 0
+        case "Fiber": return t.fiber || 0
+        case "Protein": return t.protein || 0
+        default: return 0
+      }
+    }
+
+    const nutrientMap: Record<string, string> = {
+      "Iron": "iron_def",
+      "Vitamin C": "vitc_def",
+      "Protein": "protein_def",
+      "Calcium": "calcium_def",
+      "Vitamin D": "vitd_def",
+      "Vitamin B12": "vitb12_def",
+      "Fiber": "fiber_def",
+      "Omega-3": "omega3_def",
+      "Magnesium": "magnesium_def",
+    }
+
+    return nutrientTemplates.map((nutrient) => {
+      const currentVal = getCurrent(nutrient.name)
+      const mlKey = nutrientMap[nutrient.name]
+
+      let status: "deficient" | "adequate" | "excess" | "warning" = "adequate"
+
+      const target = nutrient.recommended
+      if (currentVal === 0) {
+        status = "deficient"
+      } else if (currentVal < target * 0.7) {
+        status = "deficient"
+      } else if (currentVal < target) {
+        status = "warning"
+      } else {
+        status = "adequate"
+      }
+
+      // ML Override
+      let mlNote = nutrient.ayurvedicNote
+      if (mlPredictions && mlPredictions.probabilities && mlKey) {
+        const prob = mlPredictions.probabilities[mlKey]
+        const risk = mlPredictions.risk_assessment?.[mlKey]
+
+        if (prob > 0.5) {
+          mlNote = (mlNote ? mlNote + " • " : "") + `AI Analysis: ${Math.round(prob * 100)}% risk detected`
+        }
+
+        if (risk === "high" || risk === "critical") status = "deficient"
+        else if (risk === "moderate") status = "warning"
+        else if (risk === "low") status = "adequate"
       }
 
       return {
         ...nutrient,
-        status: mlStatus,
+        current: currentVal,
+        status,
         ayurvedicNote: mlNote,
-      }
+      } as NutrientData
     })
   }
 
+  const getHealthMetrics = (): HealthMetric[] => {
+    if (!healthStats?.today) return []
+
+    const t = healthStats.today
+    const getScore = (val: number, target: number) => Math.min(Math.round((val / target) * 100), 100)
+
+    return [
+      {
+        name: "Energy Level",
+        value: getScore((t.iron || 0) + (t.vitaminB12 || 0) / 10, 20), // Simple proxy
+        unit: "%",
+        status: "good",
+        trend: "stable",
+        description: "Based on Iron and B12 levels",
+      },
+      {
+        name: "Digestive Health",
+        value: getScore(t.fiber || 0, 25),
+        unit: "%",
+        status: "warning",
+        trend: "stable",
+        description: "Influenced by fiber intake",
+      },
+      {
+        name: "Immune Strength",
+        value: getScore((t.vitaminC || 0) + (t.vitaminD || 0) / 10, 90),
+        unit: "%",
+        status: "warning",
+        trend: "stable",
+        description: "Based on Vitamin C and D levels",
+      },
+      {
+        name: "Bone Health",
+        value: getScore(t.calcium || 0, 1000),
+        unit: "%",
+        status: "good",
+        trend: "stable",
+        description: "Calcium and vitamin D status",
+      },
+    ]
+  }
+
   const updatedNutrientData = getUpdatedNutrientData()
+  const healthMetrics = getHealthMetrics()
+
   const deficientNutrients = updatedNutrientData.filter((n) => n.status === "deficient")
   const adequateNutrients = updatedNutrientData.filter((n) => n.status === "adequate")
 
@@ -317,13 +439,13 @@ export function NutrientAnalysisDashboard() {
                 <div className="text-2xl font-bold text-primary">
                   {mlPredictions
                     ? Math.round(
-                        (1 -
-                          (mlPredictions.probabilities?.iron_def +
-                            mlPredictions.probabilities?.vitc_def +
-                            mlPredictions.probabilities?.protein_def) /
-                            3) *
-                          100,
-                      )
+                      (1 -
+                        (mlPredictions.probabilities?.iron_def +
+                          mlPredictions.probabilities?.vitc_def +
+                          mlPredictions.probabilities?.protein_def) /
+                        3) *
+                      100,
+                    )
                     : 72}
                   %
                 </div>
@@ -334,7 +456,7 @@ export function NutrientAnalysisDashboard() {
           <Card>
             <CardContent className="pt-6">
               <div className="text-center">
-                <div className="text-2xl font-bold text-blue-600">Vata</div>
+                <div className="text-2xl font-bold text-blue-600">{profile?.dosha || "VATA"}</div>
                 <p className="text-sm text-muted-foreground">Primary Dosha</p>
               </div>
             </CardContent>
@@ -459,21 +581,31 @@ export function NutrientAnalysisDashboard() {
                   <CardTitle>Health Metrics Overview</CardTitle>
                 </CardHeader>
                 <CardContent className="space-y-4">
-                  {mockHealthMetrics.map((metric, index) => (
-                    <div key={index} className="space-y-2">
-                      <div className="flex items-center justify-between">
-                        <span className="text-sm font-medium">{metric.name}</span>
-                        <div className="flex items-center gap-2">
-                          <span className="text-sm">
-                            {metric.value}
-                            {metric.unit}
-                          </span>
-                          {getTrendIcon(metric.trend)}
+                  {healthMetrics.length > 0 ? (
+                    healthMetrics.map((metric, index) => (
+                      <div key={index} className="space-y-2">
+                        <div className="flex items-center justify-between">
+                          <span className="text-sm font-medium">{metric.name}</span>
+                          <div className="flex items-center gap-2">
+                            <span className="text-sm">
+                              {metric.value}
+                              {metric.unit}
+                            </span>
+                            {getTrendIcon(metric.trend)}
+                          </div>
                         </div>
+                        <Progress value={metric.value} className="h-2" />
                       </div>
-                      <Progress value={metric.value} className="h-2" />
+                    ))
+                  ) : (
+                    <div className="flex flex-col items-center justify-center p-8 text-center">
+                      <Zap className="h-8 w-8 text-muted-foreground mb-2" />
+                      <p className="text-sm text-muted-foreground">No data logged today yet.</p>
+                      <Button variant="link" size="sm" onClick={() => window.location.href = '/dashboard/tracker'}>
+                        Log your first meal
+                      </Button>
                     </div>
-                  ))}
+                  )}
                 </CardContent>
               </Card>
 
@@ -603,30 +735,36 @@ export function NutrientAnalysisDashboard() {
 
           <TabsContent value="health" className="space-y-6">
             <div className="grid md:grid-cols-2 gap-6">
-              {mockHealthMetrics.map((metric, index) => (
-                <Card key={index}>
-                  <CardHeader>
-                    <div className="flex items-center justify-between">
-                      <CardTitle className="text-lg">{metric.name}</CardTitle>
-                      <div className="flex items-center gap-2">
-                        <span className="text-2xl font-bold">
-                          {metric.value}
-                          {metric.unit}
-                        </span>
-                        {getTrendIcon(metric.trend)}
+              {healthMetrics.length > 0 ? (
+                healthMetrics.map((metric, index) => (
+                  <Card key={index}>
+                    <CardHeader>
+                      <div className="flex items-center justify-between">
+                        <CardTitle className="text-lg">{metric.name}</CardTitle>
+                        <div className="flex items-center gap-2">
+                          <span className="text-2xl font-bold">
+                            {metric.value}
+                            {metric.unit}
+                          </span>
+                          {getTrendIcon(metric.trend)}
+                        </div>
                       </div>
-                    </div>
-                  </CardHeader>
-                  <CardContent>
-                    <Progress value={metric.value} className="h-3 mb-4" />
-                    <p className="text-sm text-muted-foreground">{metric.description}</p>
-                    <Badge className={`mt-3 ${getStatusColor(metric.status)}`}>
-                      {getStatusIcon(metric.status)}
-                      <span className="ml-1 capitalize">{metric.status}</span>
-                    </Badge>
-                  </CardContent>
-                </Card>
-              ))}
+                    </CardHeader>
+                    <CardContent>
+                      <Progress value={metric.value} className="h-3 mb-4" />
+                      <p className="text-sm text-muted-foreground">{metric.description}</p>
+                      <Badge className={`mt-3 ${getStatusColor(metric.status)}`}>
+                        {getStatusIcon(metric.status)}
+                        <span className="ml-1 capitalize">{metric.status}</span>
+                      </Badge>
+                    </CardContent>
+                  </Card>
+                ))
+              ) : (
+                <div className="col-span-2 py-20 text-center">
+                  <p className="text-muted-foreground">Log data to see health metrics analysis.</p>
+                </div>
+              )}
             </div>
           </TabsContent>
 
@@ -642,16 +780,46 @@ export function NutrientAnalysisDashboard() {
               <CardContent className="space-y-6">
                 <div className="grid md:grid-cols-3 gap-6">
                   <div className="space-y-3">
-                    <h3 className="font-semibold text-blue-600">Vata Balance</h3>
-                    <p className="text-sm text-muted-foreground">
-                      Your dominant dosha needs grounding, warming foods and regular routines.
-                    </p>
-                    <ul className="text-sm space-y-1">
-                      <li>• Warm, cooked meals</li>
-                      <li>• Sweet, sour, salty tastes</li>
-                      <li>• Regular meal times</li>
-                      <li>• Adequate healthy fats</li>
-                    </ul>
+                    {profile?.dosha === "PITTA" ? (
+                      <>
+                        <h3 className="font-semibold text-orange-600">Pitta Balance</h3>
+                        <p className="text-sm text-muted-foreground">
+                          Your dominant dosha needs cooling, soothing foods and moderation.
+                        </p>
+                        <ul className="text-sm space-y-1">
+                          <li>• Cool, refreshing meals</li>
+                          <li>• Sweet, bitter, astringent tastes</li>
+                          <li>• Avoid excessive spices/heat</li>
+                          <li>• Stay hydrated with cool water</li>
+                        </ul>
+                      </>
+                    ) : profile?.dosha === "KAPHA" ? (
+                      <>
+                        <h3 className="font-semibold text-green-600">Kapha Balance</h3>
+                        <p className="text-sm text-muted-foreground">
+                          Your dominant dosha needs light, warming, and stimulating foods.
+                        </p>
+                        <ul className="text-sm space-y-1">
+                          <li>• Light, dry, warm meals</li>
+                          <li>• Pungent, bitter, astringent tastes</li>
+                          <li>• Favor ginger and black pepper</li>
+                          <li>• Avoid heavy, oily, cold foods</li>
+                        </ul>
+                      </>
+                    ) : (
+                      <>
+                        <h3 className="font-semibold text-blue-600">Vata Balance</h3>
+                        <p className="text-sm text-muted-foreground">
+                          Your dominant dosha needs grounding, warming foods and regular routines.
+                        </p>
+                        <ul className="text-sm space-y-1">
+                          <li>• Warm, cooked meals</li>
+                          <li>• Sweet, sour, salty tastes</li>
+                          <li>• Regular meal times</li>
+                          <li>• Adequate healthy fats</li>
+                        </ul>
+                      </>
+                    )}
                   </div>
 
                   <div className="space-y-3">

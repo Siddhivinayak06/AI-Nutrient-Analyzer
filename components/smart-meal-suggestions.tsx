@@ -20,6 +20,7 @@ import {
   ThumbsDown,
 } from "lucide-react"
 import { useMlAnalysis } from "@/hooks/use-ml-analysis"
+import { useProfile } from "./ProfileContext"
 
 interface SmartSuggestion {
   id: string
@@ -49,38 +50,43 @@ export function SmartMealSuggestions() {
   const [isGenerating, setIsGenerating] = useState(false)
   const [selectedTime, setSelectedTime] = useState<"breakfast" | "lunch" | "dinner" | "snack">("lunch")
   const [userFeedback, setUserFeedback] = useState<Record<string, "like" | "dislike">>({})
-  const { getPersonalizedRecommendations, loading } = useMlAnalysis()
-
-  useEffect(() => {
-    generateSmartSuggestions()
-  }, [selectedTime])
+  const { getPersonalizedRecommendations, loading: mlLoading } = useMlAnalysis()
+  const { profile } = useProfile()
+  const [healthStats, setHealthStats] = useState<any>(null)
 
   const generateSmartSuggestions = async () => {
     setIsGenerating(true)
     try {
+      // Fetch current stats
+      const statsRes = await fetch("/api/dashboard/stats")
+      const stats = statsRes.ok ? await statsRes.json() : null
+      setHealthStats(stats)
+
+      const today = stats?.today || {}
+
       // Get personalized recommendations from ML service
       const params = {
         userProfile: {
-          age: 32,
-          gender: "female",
-          dosha: "VATA",
-          activityLevel: "moderate",
-          healthGoals: ["Weight Management", "Energy Boost"],
-          healthConcerns: ["Iron Deficiency", "Low Energy"],
-          dietaryRestrictions: ["Vegetarian"],
+          age: Number(profile?.age) || 30,
+          gender: profile?.gender || "female",
+          dosha: profile?.dosha || "VATA",
+          activityLevel: profile?.activityLevel || "moderate",
+          healthGoals: (profile as any)?.healthGoals || ["Energy Boost"],
+          healthConcerns: (profile as any)?.healthConcerns || ["Low Energy"],
+          dietaryRestrictions: (profile as any)?.dietaryRestrictions || ["None"],
         },
         currentNutrition: {
-          calories: 1200,
-          protein: 45,
-          carbs: 150,
-          fat: 40,
-          iron: 8,
-          vitaminC: 65,
-          calcium: 800,
-          magnesium: 250,
+          calories: today.calories || 0,
+          protein: today.protein || 0,
+          carbs: today.carbs || 0,
+          fat: today.fat || 0,
+          iron: today.iron || 0,
+          vitaminC: today.vitaminC || 0,
+          calcium: today.calcium || 0,
+          magnesium: today.magnesium || 0,
         },
         preferences: {
-          cuisineTypes: ["Indian", "Mediterranean"],
+          cuisineTypes: ["Indian", "Healthy"],
           mealComplexity: "moderate",
           cookingTime: 30,
           budget: "medium",
@@ -102,6 +108,10 @@ export function SmartMealSuggestions() {
       setIsGenerating(false)
     }
   }
+
+  useEffect(() => {
+    generateSmartSuggestions()
+  }, [selectedTime])
 
   const generateMealSuggestions = (mlResult: any) => {
     const mockSuggestions: SmartSuggestion[] = [
@@ -239,7 +249,7 @@ export function SmartMealSuggestions() {
                 AI-powered meal recommendations tailored to your nutritional needs and dosha
               </CardDescription>
             </div>
-            <Button onClick={generateSmartSuggestions} disabled={isGenerating || loading}>
+            <Button onClick={generateSmartSuggestions} disabled={isGenerating || mlLoading}>
               <RefreshCw className={`h-4 w-4 mr-2 ${isGenerating ? "animate-spin" : ""}`} />
               Refresh Suggestions
             </Button>
